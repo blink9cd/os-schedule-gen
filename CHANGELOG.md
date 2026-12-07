@@ -2,6 +2,42 @@
 
 Notable changes to this project, newest first.
 
+## 0.3.0 - 2026-12-07
+
+### Added
+
+- `build_launchd_plist` now accepts `environment=` to write extra variables into
+  `EnvironmentVariables` beside `PATH`, refusing a mapping that sets `PATH` itself.
+- `build_launchd_plist` now accepts `apps=` (with the new `associated_entry`, `ASSOCIATED_KEY`,
+  and `NO_APPS` helpers) to write `AssociatedBundleIdentifiers` so macOS System Settings' Login
+  Items groups the agent under its app.
+
+### Changed
+
+- The default run-time ceiling (`RUN_TIME_LIMIT_HOURS`, `RUN_TIME_LIMIT_SECONDS`, and
+  `--time-limit-minutes`) is now 3 hours (180 minutes, 10800 seconds).
+- `systemd_unit_dir` now ignores a relative `XDG_CONFIG_HOME` and falls back to `~/.config`,
+  matching the XDG Base Directory Specification.
+
+### Fixed
+
+- `render_task_xml` now refuses control characters (every C0 control other than tab, plus DEL)
+  in all rendered string fields and `AtLogon.user_id`, refuses blank `AtLogon.user_id` values,
+  and rejects `bool` or non-integer `RepeatEvery.minutes`.
+- `WeeklySchedule`, `DailySchedule`, and `build_systemd_units` now reject non-integer numeric
+  values (such as floats) for hours, minutes, and `time_limit_seconds`.
+- `associated_entry` now refuses a bare `str` or `bytes` instead of iterating it character by
+  character.
+- `build_launchd_plist` now always renders `state_dir`-derived log paths with POSIX forward
+  slashes even when generated on Windows.
+- Running `os_schedule_gen.py` under `python -P` (safe path mode) now resolves its own root
+  directory instead of failing to import `os_schedule_gen`.
+
+### Documentation
+
+- Documented `environment=`, `apps=`, `associated_entry`, and the three-hour default time limit
+  in `README.md`, and updated comments, docstrings, and sample commands across the repository.
+
 ## 0.2.1 - 2026-11-10
 
 ### Changed

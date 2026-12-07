@@ -180,7 +180,7 @@ python os_schedule_gen.py --name NAME --time HH:MM --program PATH --output-dir D
 | `--working-directory DIR` | no | none | The working directory in every artifact (cron enters it with `cd`); omitted, none is written and each scheduler uses its own default. Must be absolute, in the POSIX or the Windows sense, for every target; systemd and cron need a POSIX one. |
 | `--path-env PATH` | no | none: inherit | The job's `PATH` under systemd, launchd, and cron. |
 | `--log-dir DIR` | no | none | An absolute directory for launchd's `StandardOutPath` and `StandardErrorPath`, `<DIR>/<name>.out.log` and `.err.log`; omitted, both keys are left out and launchd discards the output. |
-| `--time-limit-minutes` | no | 120 | A whole number from 1 to 525600 (one year): the task's `ExecutionTimeLimit`, written `PT<n>M` as given, and systemd's `TimeoutStartSec`, in seconds. |
+| `--time-limit-minutes` | no | 180 | A whole number from 1 to 525600 (one year): the task's `ExecutionTimeLimit`, written `PT<n>M` as given, and systemd's `TimeoutStartSec`, in seconds. |
 | `--logon-type` | no | `S4U` | `S4U` or `InteractiveToken`; Task XML only. |
 | `--start-date` | no | today | `YYYY-MM-DD`: the task's `StartBoundary` date, "not before". |
 
@@ -229,7 +229,8 @@ service, timer = osg.build_systemd_units(
 | `WeeklyAt` · `DailyAt` · `RepeatEvery` · `AtLogon` · `TaskTrigger` | The triggers `render_task_xml` renders, and their union. |
 | `LOGON_TYPES` | `("S4U", "InteractiveToken")`. |
 | `build_systemd_units(schedule, python, script, path_value, *, unit_basename, description, args, working_directory, time_limit_seconds)` | The `.service` text, then the `.timer` text. |
-| `build_launchd_plist(schedule, python, script, state_dir, path_value, *, label, args, run_at_load, every_hour, working_directory, log_paths)` | The LaunchAgent plist, as bytes. |
+| `build_launchd_plist(schedule, python, script, state_dir, path_value, *, label, args, run_at_load, every_hour, working_directory, log_paths, environment, apps)` | The LaunchAgent plist, as bytes. |
+| `associated_entry(apps)` · `ASSOCIATED_KEY` · `NO_APPS` | The plist entry naming the app an agent belongs to (empty when none), its key, and the empty default. |
 | `build_cron_line(schedule, python, script, path_value, *, args, working_directory)` | The crontab line. |
 | `systemd_unit_dir(home, environ=None)` · `launchd_plist_path(home, label)` | Where a systemd user unit and a user LaunchAgent plist live. |
 | `select_backend(platform, *, has_systemd)` · `requires_elevation(backend)` · `BACKEND_*` | Which scheduler a platform installs into, and whether installing there needs elevation. |
@@ -239,7 +240,7 @@ service, timer = osg.build_systemd_units(
 command word, and the working directory defaults to its folder. A *path_value* of `""` leaves the
 job's `PATH` inherited. Every keyword has a default, and the defaults describe one example job,
 a weekly maintenance run: the task `\Maintenance\WeeklySweep`, the unit `weekly-sweep`, the
-launchd label `local.weekly-sweep`, the arguments `--mode run`, and a two-hour time limit. A caller
+launchd label `local.weekly-sweep`, the arguments `--mode run`, and a three-hour time limit. A caller
 scheduling anything else passes its own.
 
 `render_task_xml` holds one `Settings` block for every task: it skips a run that would overlap
@@ -251,7 +252,10 @@ the one in progress, runs a missed start as soon as it can, and ignores battery 
 that minute of every hour, for a job that decides for itself whether a run is due. It is a
 calendar trigger rather than `StartInterval` because launchd coalesces calendar firings missed
 during sleep into one on wake, while it simply misses an interval firing that falls during
-sleep.
+sleep. Its `environment=` mapping adds variables beside `PATH`, and refuses one naming `PATH`
+itself, which comes from *path_value* alone. Its `apps=` sequence adds
+`AssociatedBundleIdentifiers` so System Settings' Login Items lists the agent under that app's
+row; omitted, no key is written, and a blank or non-string id raises `ValueError`.
 
 ## The output describes the target, never the host
 

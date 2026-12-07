@@ -24,10 +24,11 @@ from datetime import date, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Callable, Dict, List, Optional, Tuple, Union
 
-# The two libraries the parser needs, at the repository root one level above this file's
+# The repository root and the two libraries the parser needs, one level above this file's
 # src/ folder: resolved from this file's own location, never from the working directory,
 # and at one fixed place rather than by a search that could reach above the clone.
 _ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(_ROOT))
 sys.path.insert(0, str(_ROOT / "help_formatter"))
 sys.path.insert(0, str(_ROOT / "stdio_utf8"))
 
