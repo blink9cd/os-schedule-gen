@@ -8,9 +8,6 @@ One template serves every Windows caller. The sweep's weekly task is one call to
 with a different trigger list and logon type. Holding the ``Settings`` block once is the
 point: its catch-up and no-overlap rules are policy, and two templates would let a fix land
 in one and not the other.
-
-The trigger union is a ``typing.Union`` rather than a runtime ``X | Y``, which between
-classes needs 3.10, so this file still imports on 3.9.
 """
 
 from __future__ import annotations
@@ -26,8 +23,8 @@ from sched_escape import refuse_xml_controls
 if TYPE_CHECKING:
     # Type-only: the renderer reads only the schedules' derived notations, so it needs
     # neither class at run time.
-    from sched_daily import DailySchedule
-    from sched_weekly import WeeklySchedule
+    from sched_daily import DailySchedule, HourlySchedule, IntervalSchedule
+    from sched_weekly import MultiDaySchedule, WeeklySchedule
 
 #: The principal logon types a caller may request. S4U runs whether or not the user is
 #: signed in, with no stored password; InteractiveToken runs only inside the user's own
@@ -41,9 +38,9 @@ _MAX_REPEAT_MINUTES = 1440
 
 @dataclass(frozen=True)
 class WeeklyAt:
-    """A ``CalendarTrigger`` firing once a week at *schedule*, not before *start_date*."""
+    """A ``CalendarTrigger`` firing weekly on *schedule*, not before *start_date*."""
 
-    schedule: WeeklySchedule
+    schedule: Union[WeeklySchedule, MultiDaySchedule]
     start_date: date
 
 
@@ -75,6 +72,30 @@ class AtLogon:
 
 
 TaskTrigger = Union[WeeklyAt, DailyAt, RepeatEvery, AtLogon]
+
+
+def trigger_for_schedule(
+    schedule: "Union[WeeklySchedule, MultiDaySchedule, DailySchedule, HourlySchedule, IntervalSchedule]",
+    start_date: date,
+) -> TaskTrigger:
+    """Map any library schedule to its corresponding Task Scheduler trigger."""
+    from sched_daily import DailySchedule, HourlySchedule, IntervalSchedule
+
+    if isinstance(schedule, DailySchedule):
+        return DailyAt(schedule, start_date)
+    if isinstance(schedule, HourlySchedule):
+        return RepeatEvery(
+            60,
+            datetime(
+                start_date.year, start_date.month, start_date.day, 0, schedule.minute
+            ),
+        )
+    if isinstance(schedule, IntervalSchedule):
+        return RepeatEvery(
+            schedule.minutes,
+            datetime(start_date.year, start_date.month, start_date.day, 0, 0),
+        )
+    return WeeklyAt(schedule, start_date)
 
 
 def _validate(triggers: Sequence[TaskTrigger], logon_type: str) -> None:

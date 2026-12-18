@@ -7,15 +7,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "os-schedule-gen"
-version = "0.3.0"
-description = "A multi-OS scheduler file generator: write a schedule once and run it on Windows, Linux and macOS."
+version = "0.4.0"
+description = "A multi-OS scheduler file generator: write a schedule once and run it on Windows, Linux, and macOS."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 # The oldest interpreter the suites are run on and the code is type-checked for. The ruff
 # and mypy targets below follow it: a newer target would pass syntax and standard-library
 # names that are an error here.
 requires-python = ">=3.12"
-# Deliberately empty: the library, its command line and both vendored libraries use the
+# Deliberately empty: the library, its command line, and both vendored libraries use the
 # standard library alone.
 dependencies = []
 
@@ -23,12 +23,22 @@ dependencies = []
 # The property tests in stdio_utf8/tests/. Tests only: nothing at runtime imports it.
 test = ["hypothesis==6.165.10"]
 
+[project.scripts]
+os-schedule-gen = "os_schedule_gen.os_schedule_gen:main"
+
 [tool.setuptools]
-# Deliberately empty. The tool is run directly and puts src/ and its two library folders on
-# sys.path itself, so nothing here is imported from an installed location: installing this
-# distribution installs its metadata and test dependencies, never code. Left to
-# auto-discovery, setuptools refuses this flat layout of sibling folders outright.
-packages = []
+# Each folder is a plain folder with no __init__.py (except the root __init__.py that
+# re-exports the library's public symbols). Mapping the repository root to one package
+# installs os_schedule_gen.py beside src/, stdio_utf8/, and help_formatter/, so both
+# `os-schedule-gen` and `import os_schedule_gen` work from site-packages without polluting
+# top-level site-packages with `src/` or `stdio_utf8/`.
+package-dir = { "os_schedule_gen" = "." }
+packages = [
+  "os_schedule_gen",
+  "os_schedule_gen.src",
+  "os_schedule_gen.stdio_utf8",
+  "os_schedule_gen.help_formatter",
+]
 
 [tool.ruff]
 target-version = "py312"
@@ -58,7 +68,14 @@ convention = "pep257"
 python_version = "3.12"
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
-# The tool, its src/ modules and its tests reach each other and the two library folders
+# The published repository directory is hyphenated (os-schedule-gen) and carries a root
+# __init__.py shim that re-exports os_schedule_gen.py when setuptools installs it under
+# package-dir = { "os_schedule_gen" = "." }. Without explicit_package_bases, mypy refuses
+# to treat a hyphenated directory with __init__.py as a package; excluding the pure
+# re-export shim avoids resolving its relative import against __main__.
+explicit_package_bases = true
+exclude = ["__init__.py"]
+# The tool, its src/ modules, and its tests reach each other and the two library folders
 # through sys.path inserts at run time; mypy cannot see a runtime insert, so these entries
 # are what make those imports resolve.
 mypy_path = [

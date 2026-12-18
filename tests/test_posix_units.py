@@ -46,7 +46,7 @@ class UnitLocationTests(unittest.TestCase):
         )
 
     def test_systemd_units_ignore_relative_xdg_config_home(self) -> None:
-        """Per the XDG spec, a relative XDG_CONFIG_HOME is invalid and falls back."""
+        """Per the XDG Base Directory standard, a relative XDG_CONFIG_HOME is invalid and falls back."""
         self.assertEqual(
             sa.systemd_unit_dir(self.home, environ={"XDG_CONFIG_HOME": "relative/cfg"}),
             self.home / ".config" / "systemd" / "user",
@@ -119,17 +119,15 @@ class SystemdUnitContentTests(unittest.TestCase):
         ISO 8601 limit, this seconds value, and the consumer's per-call subprocess bound.
 
         Two of the three are asserted in this library, which owns them. The third
-        belongs to the consumer that derives its subprocess ceiling from
-        ``RUN_TIME_LIMIT_SECONDS``, and that consumer's suite proves it. Asserting it here
-        would invert the dependency, making a library import the consumer it exists to
-        serve.
+        belongs to any caller that derives its subprocess ceiling from
+        ``RUN_TIME_LIMIT_SECONDS`` and should be tested in that caller's own suite.
         """
         self.assertIn(f"TimeoutStartSec={sa.RUN_TIME_LIMIT_SECONDS}", self.service)
 
-    def test_the_shared_ceiling_is_three_hours(self) -> None:
-        """The default ceiling itself, pinned: three hours (10800 s) across all backends."""
+    def test_the_shared_ceiling_is_four_hours(self) -> None:
+        """The default ceiling itself, pinned: four hours (14400 s) across all backends."""
         self.assertEqual(
-            (sa.RUN_TIME_LIMIT_HOURS, sa.RUN_TIME_LIMIT_SECONDS), (3, 10800)
+            (sa.RUN_TIME_LIMIT_HOURS, sa.RUN_TIME_LIMIT_SECONDS), (4, 14400)
         )
 
     def test_the_timer_is_persistent_so_a_missed_week_still_runs(self) -> None:

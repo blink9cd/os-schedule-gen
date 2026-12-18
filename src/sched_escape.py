@@ -1,7 +1,7 @@
 r"""The escapes and refusals that keep a path a path in the systemd units and the cron line.
 
 Private to os_schedule_gen: its builders and its command-line front end call these. It
-also holds the launchd plist's entry helpers (``ASSOCIATED_KEY``, ``NO_APPS`` and
+also holds the launchd plist's entry helpers (``ASSOCIATED_KEY``, ``NO_APPS``, and
 ``associated_entry``), which sit beside the environment merge.
 
 The escapes follow one rule set per format, because each consumer reads a different set of characters specially:
@@ -9,7 +9,7 @@ systemd's unit parser, its specifier and variable expansion, cron's ``%`` and ``
 Windows command-line parser a Task Scheduler action's ``Arguments`` goes through.
 
 An argument is written bare when :func:`is_bare_word` holds (a non-empty run of letters,
-digits and ``_ . / : = + , @ -``), because no format here reads any of those specially, and
+digits, and ``_ . / : = + , @ -``), because no format here reads any of those specially, and
 quoted otherwise. That is what keeps a trusted literal such as ``--mode run`` bare in every
 format, while a caller's ``a b`` or ``$x`` is quoted like any path.
 
@@ -28,10 +28,10 @@ from types import MappingProxyType
 from typing import Callable, Final, Mapping, Optional, Sequence
 
 #: The characters an argument may hold and still be written bare in every format: none of
-#: them is whitespace, a quote, an escape, an expansion (``%``, ``$``, ``~``), a glob or an
+#: them is whitespace, a quote, an escape, an expansion (``%``, ``$``, ``~``), a glob, or an
 #: ``sh`` operator. ASCII ranges spelled out, never ``\w``, which matches any letter.
 _BARE_WORD = re.compile(r"[A-Za-z0-9_./:=+,@-]+")
-#: A job name: the systemd unit basename, the launchd label and every file name derived
+#: A job name: the systemd unit basename, the launchd label, and every file name derived
 #: from it. Nothing outside this set can be escaped in a unit name, so it is refused. The
 #: first character is a letter or digit: a leading ``-`` reads as an option to every tool
 #: handed the file name, a leading ``.`` hides the file, and ``.`` and ``..`` are not files.
@@ -43,6 +43,8 @@ JOB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _XML_CONTROL = re.compile("[\x00-\x08\x0a-\x1f\x7f]")
 #: The variable a builder's ``path_value`` sets, which no extra environment may set again.
 _PATH_VARIABLE = "PATH"
+#: A valid POSIX environment variable name (used by systemd, cron, and CLI --env).
+ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 #: No extra environment: read-only, so the default every call shares can never be changed.
 NO_ENVIRONMENT: Mapping[str, str] = MappingProxyType({})
 #: The plist key that names the app an agent belongs to. System Settings' Login Items
@@ -74,7 +76,7 @@ def associated_entry(apps: Sequence[str]) -> dict[str, list[str]]:
 
 
 def is_bare_word(word: str) -> bool:
-    """True when *word* reads back unchanged unquoted in systemd, ``sh`` and Windows alike."""
+    """True when *word* reads back unchanged unquoted in systemd, ``sh``, and Windows alike."""
     return _BARE_WORD.fullmatch(word) is not None
 
 
@@ -82,7 +84,7 @@ def refuse_bad_name(name: str, *, what: str) -> None:
     """Raise ValueError unless *name* matches :data:`JOB_NAME`; *what* names the field."""
     if JOB_NAME.fullmatch(name) is None:
         raise ValueError(
-            f"{what} must be letters, digits, '.', '_' or '-', starting with a letter "
+            f"{what} must be letters, digits, '.', '_', or '-', starting with a letter "
             f"or digit: {name!r}"
         )
 
@@ -157,7 +159,7 @@ def refuse_bad_task_name(task_name: str) -> None:
     if head or not parts or not all(JOB_NAME.fullmatch(part) for part in parts):
         raise ValueError(
             "task_name must be a backslash, then backslash-separated segments of letters, "
-            f"digits, '.', '_' or '-', each starting with a letter or digit: {task_name!r}"
+            f"digits, '.', '_', or '-', each starting with a letter or digit: {task_name!r}"
         )
 
 
@@ -189,6 +191,51 @@ def launchd_environment(
     if _PATH_VARIABLE in environment:
         raise ValueError("the agent's PATH is path_value's; environment may not set it")
     return {**({_PATH_VARIABLE: path_value} if path_value else {}), **environment}
+
+
+def parse_env_pairs(pairs: Optional[Sequence[str]]) -> "dict[str, str] | str":
+    """Parse repeatable ``KEY=VAL`` entries or return a refusal message."""
+    env: dict[str, str] = {}
+    for pair in pairs or ():
+        key, sep, value = pair.partition("=")
+        if not sep:
+            return f"--env must be KEY=VAL: {pair!r}"
+        if ENV_NAME.fullmatch(key) is None:
+            return f"--env variable name is invalid: {key!r}"
+        if key == _PATH_VARIABLE:
+            return "--env may not set PATH; use --path-env instead"
+        if key in env:
+            return f"--env variable specified more than once: {key!r}"
+        env[key] = value
+    return env
+
+
+def validated_environment(
+    path_value: str, environment: Mapping[str, str]
+) -> "dict[str, str]":
+    """Merge *path_value* and *environment*, refusing PATH, bad names, and line breaks."""
+    merged = launchd_environment(path_value, environment)
+    for key, value in environment.items():
+        if ENV_NAME.fullmatch(key) is None:
+            raise ValueError(f"environment variable name is invalid: {key!r}")
+        refuse_line_breaks(**{f"environment[{key!r}]": value})
+    return merged
+
+
+def systemd_environment_lines(path_value: str, environment: Mapping[str, str]) -> str:
+    """Zero or more ``Environment=...`` lines for a systemd ``[Service]`` section."""
+    return "".join(
+        f"Environment={systemd_quote(f'{key}={value}', exec_word=False)}\n"
+        for key, value in validated_environment(path_value, environment).items()
+    )
+
+
+def cron_environment_prefix(path_value: str, environment: Mapping[str, str]) -> str:
+    """Inline ``KEY="val" `` prefix for a crontab command line."""
+    return "".join(
+        f"{key}={cron_quote(value)} "
+        for key, value in validated_environment(path_value, environment).items()
+    )
 
 
 def refuse_line_breaks(**values: str) -> None:
@@ -259,7 +306,7 @@ def systemd_work_dir(script: str) -> str:
 def cron_quote(value: str) -> str:
     r"""*value* as one double-quoted ``sh`` word, with crontab(5)'s backslash before each ``%``.
 
-    Inside double quotes ``sh`` still reads ``$``, a backtick, ``"`` and ``\``, so each gets
+    Inside double quotes ``sh`` still reads ``$``, a backtick, ``"``, and ``\``, so each gets
     a backslash; a value ending in ``\`` therefore still ends its word with a quote. Not
     ``shlex.quote``: cron keeps a backslash before anything but ``%``, so a ``\%`` inside
     single quotes could not survive it.

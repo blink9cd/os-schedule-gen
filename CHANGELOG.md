@@ -2,6 +2,32 @@
 
 Notable changes to this project, newest first.
 
+## 0.4.0 - 2026-12-17
+
+### Added
+
+- `pip` / `pipx` packaging: `pyproject.toml` now installs the `os_schedule_gen` package
+  and exposes the `os-schedule-gen` console script, so both the CLI and
+  `import os_schedule_gen` work without editing `sys.path`.
+- CLI `--env KEY=VAL` (repeatable) and `environment=` on `build_systemd_units` and
+  `build_cron_line` (refused for `task-xml`, which has no per-action environment in
+  schema 1.4, and refusing `PATH` in favor of `--path-env`).
+- CLI `--stdout` (mutually exclusive with `--output-dir`; raw for single files,
+  `--- <name> ---` headers for multi-file runs, Task XML decoded to UTF-8) and automatic
+  creation of missing `--output-dir` directories after validation passes.
+- Hourly (`--every-hour` / `HourlySchedule`), interval (`--every-minutes` /
+  `IntervalSchedule`, 1..1440 minutes), and multi-day (repeatable `--day` /
+  `MultiDaySchedule`) schedules across CLI and library builders.
+
+### Changed
+
+- The default run-time ceiling (`RUN_TIME_LIMIT_HOURS`, `RUN_TIME_LIMIT_SECONDS`, and
+  `--time-limit-minutes`) increased from 3 hours to 4 hours (240 minutes, 14400 seconds).
+
+### Documentation
+
+- Added sample `.timer` and `.crontab` output to `README.md`.
+
 ## 0.3.0 - 2026-12-07
 
 ### Added
@@ -58,7 +84,7 @@ Notable changes to this project, newest first.
   that set.
 - `build_task_xml` now raises `ValueError` for a `task_name` that is not a task path: a
   leading `\`, then `\`-separated segments, each in that same set. A `..` segment, an empty
-  segment or markup such as `<Evil/>` used to be accepted. The command line was not affected,
+  segment, or markup such as `<Evil/>` used to be accepted. The command line was not affected,
   since it builds the name from `--name`.
 
 ### Changed
