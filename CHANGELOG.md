@@ -2,6 +2,21 @@
 
 Notable changes to this project, newest first.
 
+## 0.5.1 - 2026-12-26
+
+### Fixed
+
+- Derived `log_paths` from `state_dir` before calling `validate_launchd_inputs(...)`, so
+  library callers passing a relative or control-character `state_dir` cannot bypass validation.
+- Pinned `systemctl` (`/usr/bin/systemctl`, `/bin/systemctl`, or explicit refusal) and
+  `schtasks` (`%SystemRoot%\System32\schtasks.exe`, rejecting UNC, device, relative,
+  control-character, and `..` paths) instead of invoking bare command names.
+
+### Changed
+
+- Trimmed `os_schedule_gen.py` to 494 lines and cleaned internal test tags and stale Python
+  floor comments.
+
 ## 0.5.0 - 2026-12-26
 
 ### Added
