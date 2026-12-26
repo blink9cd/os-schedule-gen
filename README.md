@@ -6,9 +6,10 @@ timers, launchd plists, and crontab lines from one daily, weekly, multi-day, hou
 interval schedule.
 
 It is a command line and a library. The command line renders one schedule into files in a
-directory you name; the library hands the same artifacts back as strings and bytes. Neither
-installs anything: registering each file with its scheduler is a step you take yourself, so
-every platform's files can be generated, read, and tested on any one machine.
+directory you name, prints them to `--stdout`, or previews and applies native scheduler
+installation/removal via `--install` / `--uninstall` (dry-run by default; `--apply` to
+execute). The library hands the same artifacts back as strings and bytes, purely in memory,
+so every platform's files can be generated, read, and tested on any one machine.
 
 ## Install
 
@@ -185,7 +186,8 @@ rm ~/Library/LaunchAgents/nightly-report.plist
 ## Command line
 
 ```text
-os-schedule-gen --name NAME --program PATH (--output-dir DIR | --stdout)
+os-schedule-gen --name NAME (--output-dir DIR | --stdout | --install | --uninstall)
+                [--apply] [--program PATH]
                 [--time HH:MM] [--day DAY]... [--every-hour] [--every-minutes MINUTES]
                 [--arg WORD]... [--env KEY=VAL]... [--target TARGET]... [--force]
                 [--description TEXT] [--working-directory DIR]
@@ -197,15 +199,18 @@ os-schedule-gen --name NAME --program PATH (--output-dir DIR | --stdout)
 | Option | Required | Default | Meaning |
 | --- | --- | --- | --- |
 | `--name` | yes | n/a | `[A-Za-z0-9][A-Za-z0-9._-]*` only: a leading `-` or `.`, and `.` and `..`, are refused. The systemd unit basename, the launchd `Label`, the task `\<name>`, and every file name. |
-| `--time HH:MM` | conditional | n/a | The 24-hour time it fires. Required unless `--every-hour` or `--every-minutes` is given. |
+| `--time HH:MM` | conditional | n/a | The 24-hour time it fires. Required unless `--every-hour`, `--every-minutes`, or `--uninstall` is given. |
 | `--day DAY` | no | none: every day | `Monday` to `Sunday`, repeatable (deduplicated and ordered). Given once, weekly; multiple, multi-day; omitted, daily. |
 | `--every-hour` | no | off | Fire every hour at `--time`'s minute (or `:00` when `--time` is omitted; cannot be combined with `--day` or `--every-minutes`). |
 | `--every-minutes MINUTES` | no | none | Repeat every `1..1440` minutes (cannot be combined with `--time`, `--day`, or `--every-hour`; `cron` requires dividing 60 or whole hours dividing 24). |
-| `--program PATH` | yes | n/a | The executable. |
+| `--program PATH` | conditional | n/a | The executable. Required unless `--uninstall` is given. |
 | `--arg WORD` | no | none | One argument word, repeatable, in order. Write a word starting with `-` as `--arg=--mode`. |
-| `--env KEY=VAL` | no | none | Extra environment variable, repeatable (`systemd`, `launchd`, `cron`; refused for `task-xml`). Use `--path-env` for `PATH`. |
-| `--output-dir DIR` | one of `--output-dir` / `--stdout` | n/a | Directory to write files into (created if missing after validation passes). |
-| `--stdout` | one of `--output-dir` / `--stdout` | off | Print rendered output to stdout instead of writing files (multi-file output includes `--- <name> ---` headers; Task XML is decoded from UTF-16). |
+| `--env KEY=VAL` | no | none | Extra environment variable, repeatable (`systemd`, `launchd`, `cron`; refused for `task-xml`). Use `--path-env` for `PATH`. Do not pass secrets here or in `--arg`; generated files store them in plaintext. |
+| `--output-dir DIR` | one of `--output-dir` / `--stdout` / `--install` / `--uninstall` | n/a | Directory to write files into (created if missing after validation passes). |
+| `--stdout` | one of `--output-dir` / `--stdout` / `--install` / `--uninstall` | off | Print rendered output to stdout instead of writing files (multi-file output includes `--- <name> ---` headers; Task XML is decoded from UTF-16). |
+| `--install` | one of `--output-dir` / `--stdout` / `--install` / `--uninstall` | off | Preview the OS scheduler installation plan (dirs, files, registration commands); add `--apply` to execute. Refused for `cron`. |
+| `--uninstall` | one of `--output-dir` / `--stdout` / `--install` / `--uninstall` | off | Preview the OS scheduler removal plan for `--name`; add `--apply` to execute. Refused for `cron`. |
+| `--apply` | no | off | Execute the `--install` or `--uninstall` plan instead of printing a dry run. |
 | `--target` | no | all four | `task-xml`, `systemd`, `launchd`, or `cron`; repeatable. |
 | `--force` | no | off | Overwrite files that already exist. |
 | `--description` | no | `Scheduled job <name>` | systemd `Description=` and the task's `Description`. |
@@ -222,16 +227,17 @@ the `PATH` it needs.
 
 Every target is rendered, and every destination checked, before the first file is written, so a
 refusal or an existing file leaves the directory as it was. Each file is written through a
-temporary file and an atomic rename, created with mode 0644 less the process umask (0600 under
-`umask 077`).
+temporary file and an atomic publish, created with mode `0600` less the process umask (and a
+missing `--output-dir` is created with mode `0700`). Do not pass secrets via `--env` or `--arg`:
+generated scheduler files store them in plaintext.
 
 ### Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Every file was written (or printed to `--stdout`). |
+| 0 | Every file was written (or printed to `--stdout`), or the `--install`/`--uninstall` dry run or `--apply` completed. |
 | 1 | A destination already exists and `--force` was not given; nothing was written. |
-| 2 | Bad input: an option refused by the parser, a malformed `--time`, a name outside the set, a non-directory `--output-dir`, a relative `--working-directory` or `--log-dir`, a value holding a line break, or a value a format cannot hold (named with its target and option). Also a file that could not be written; the files listed before it were. |
+| 2 | Bad input: an option refused by the parser, a malformed `--time`, a name outside the set, a non-directory `--output-dir`, a relative `--working-directory` or `--log-dir`, a value holding a line break, or a value a format cannot hold (named with its target and option). Also a file that could not be written, or an `--install`/`--uninstall` OS command that failed. |
 
 ## The library
 
@@ -260,7 +266,8 @@ service, timer = osg.build_systemd_units(
 | `parse_schedule(day, time_hhmm)` · `parse_daily_time(time_hhmm)` | The schedule from a `--day`/`--time` pair or a `--time` alone; `None` when the time is malformed. |
 | `DAYS` | The weekday names, in the order Task Scheduler spells them. |
 | `build_task_xml(schedule, python, script, start_date, *, task_name, description, args, working_directory, execution_limit, logon_type)` | Least-privilege Task Scheduler XML for a weekly, multi-day, daily, hourly, or interval schedule. |
-| `render_task_xml(*, task_name, description, triggers, logon_type, command, arguments, working_directory, execution_limit)` | Any least-privilege task, from a list of triggers. |
+| `render_task_xml(*, task_name, description, triggers, logon_type, command, arguments, working_directory, execution_limit, priority, restart_on_failure)` | Any least-privilege task, from a list of triggers. |
+| `RestartPolicy(interval_minutes, count)` | Retry policy rendered by `render_task_xml` as `RestartOnFailure`. It retries a task that could not start, not a program that started and then failed. |
 | `WeeklyAt` · `DailyAt` · `RepeatEvery` · `AtLogon` · `TaskTrigger` | The triggers `render_task_xml` renders, and their union. |
 | `LOGON_TYPES` | `("S4U", "InteractiveToken")`. |
 | `build_systemd_units(schedule, python, script, path_value, *, unit_basename, description, args, working_directory, time_limit_seconds, environment)` | The `.service` text, then the `.timer` text. |
@@ -280,6 +287,9 @@ scheduling anything else passes its own.
 
 `render_task_xml` holds one `Settings` block for every task: it skips a run that would overlap
 the one in progress, runs a missed start as soon as it can, and ignores battery state.
+`priority` sets the process priority class (0 highest to 10, defaulting to 7), and
+`restart_on_failure` accepts a `RestartPolicy(interval_minutes, count)` (1..44640 minutes,
+1..255 retries; `None` by default) to emit a `RestartOnFailure` element.
 `RepeatEvery(minutes, start)` repeats every 1 to 1440 minutes indefinitely, and
 `AtLogon(user_id)` fires when one `DOMAIN\user` signs in.
 
@@ -339,10 +349,15 @@ A path is data, and each scheduler must read it back as exactly that path.
   quoting: systemd's and cron's above, and in the Task XML the Windows command-line form
   (`CommandLineToArgvW`): double-quoted, with a run of backslashes doubled before a `"` and at the
   end.
-- **Batch files.** A `.bat` or `.cmd` program is not run by `CommandLineToArgvW`: `cmd.exe`
-  parses its command line and treats `=`, `,`, and `;` as delimiters, so `--level=3` arrives as
-  two words. The guarantee that each argument arrives as exactly the word given covers programs
-  that split their command line the Microsoft C runtime's way, not batch files.
+- **Batch files and `cmd.exe`.** A `cmd.exe`, `.bat`, or `.cmd` program is not run by
+  `CommandLineToArgvW`: `cmd.exe` parses its command line and treats `=`, `,`, and `;` as
+  delimiters, so `--level=3` arrives as two words. Worse, `cmd.exe` does not treat `\"` as
+  an escaped quote, so `CommandLineToArgvW` quoting of an embedded `"` closes the quote
+  early and exposes following shell metacharacters (`&`, `|`, `>`, `<`, `^`, `%`) to
+  `cmd.exe` execution. `build_task_xml` refuses (raises `ValueError`; CLI exits `2`) any
+  `cmd`, `cmd.exe`, `.bat`, or `.cmd` target (including trailing spaces or dots) when
+  `script` or `args` contains `"` or any of `& | > < ^ %`. For safe arguments the CLI
+  still emits a stderr warning, and also warns when `task-xml` contains a `%NAME%` pattern.
 - **`%NAME%` in Task Scheduler.** Task Scheduler expands environment references in a task's
   command, arguments, and working directory, and no escape for that exists. A value holding one
   reaches the task as written, and the scheduler may expand it.

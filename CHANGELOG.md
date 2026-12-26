@@ -2,6 +2,18 @@
 
 Notable changes to this project, newest first.
 
+## 0.5.0 - 2026-12-26
+
+### Added
+
+- Opt-in `--install`, `--uninstall`, and `--apply` modes for writing and managing generated
+  schedules directly.
+
+### Changed
+
+- Hardened install/uninstall `dir_fd` operations, cross-platform absolute-path checks, and
+  Windows `.cmd` shim handling.
+
 ## 0.4.0 - 2026-12-17
 
 ### Added
