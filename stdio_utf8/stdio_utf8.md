@@ -203,8 +203,9 @@ checkout needs no edit. It loads only when the command line runs, so importing
 
 ```python
 _ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(_ROOT / "help_formatter"))
-sys.path.insert(0, str(_ROOT / "stdio_utf8"))
+for _lib in (_ROOT, _ROOT / "help_formatter", _ROOT / "stdio_utf8"):
+    if str(_lib) not in sys.path:
+        sys.path.append(str(_lib))
 
 import stdio_utf8
 ```
@@ -242,7 +243,10 @@ proc = subprocess.run(
 )
 ```
 
-`os_schedule_gen` starts no child process, so it uses only the stream half.
+The CLI stream half uses `stdio_utf8` directly; `--install --apply` and
+`--uninstall --apply` run OS scheduler binaries via `run_subprocess` in
+`src/sched_hosts.py`, which decodes output with literal `"utf-8"` and `"replace"`
+so importing the library never loads `stdio_utf8`.
 
 ## Tests
 

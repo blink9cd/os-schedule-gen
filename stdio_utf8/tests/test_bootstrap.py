@@ -106,9 +106,9 @@ class TestBootstrapStaysInsideTheProject(unittest.TestCase):
 
         ``stdio_utf8.py`` is what makes a search take the folder, and it records if it is
         imported in place of the project's own. ``json.py`` records if the folder lands
-        ahead of the standard library: this project's modules import ``json`` after the
-        bootstrap has run, so a stranger's folder left early on the path captures that
-        import even when the library itself still comes from the right place.
+        ahead of the standard library: ``_probe`` imports ``json`` after its bootstrap
+        has run, so a stranger's folder left early on the path captures that import even
+        when the library itself still comes from the right place.
         Returns the path either decoy creates when it runs.
         """
         marker = parent / "decoy-ran"

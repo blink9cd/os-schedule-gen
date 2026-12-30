@@ -2,6 +2,26 @@
 
 Notable changes to this project, newest first.
 
+## 0.5.2 - 2026-12-29
+
+### Fixed
+
+- Rejected trailing dots in job names and Task Scheduler task names, and tightened Windows
+  `cmd.exe`/`.bat`/`.cmd` detection against whitespace and surrounding quotes.
+- Appended internal module paths to `sys.path` instead of prepending them, and included the
+  tool root in `src/sched_cli.py` so running under `python -P` resolves `os_schedule_gen`
+  cleanly.
+- Isolated `--install` and `--uninstall` rendering to the single resolved target, deferred
+  Task XML warnings until rendering succeeds, and hardened `schtasks`/`systemctl` path
+  pinning and `dir_fd` collision reporting.
+
+### Documentation
+
+- Clarified that `--working-directory` requires a POSIX path for `systemd`, `launchd`, and
+  `cron`, and that `--log-dir` requires an absolute POSIX directory.
+- Aligned `--help`, `README.md`, and vendored test docstrings with current CLI options,
+  default descriptions, and validation rules.
+
 ## 0.5.1 - 2026-12-26
 
 ### Fixed
@@ -27,7 +47,7 @@ Notable changes to this project, newest first.
 ### Changed
 
 - Hardened install/uninstall `dir_fd` operations, cross-platform absolute-path checks, and
-  Windows `.cmd` shim handling.
+  Windows `cmd.exe`/`.bat`/`.cmd` target handling.
 
 ## 0.4.0 - 2026-12-17
 

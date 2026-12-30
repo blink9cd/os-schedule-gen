@@ -112,10 +112,9 @@ class OutputModeTests(unittest.TestCase):
 
     def test_exported_init_reexports_public_surface(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        paths = (root / "export/vendored/__init__.py", root / "__init__.py")
-        init = next((p for p in paths if p.is_file()), None)
-        if init is None:
-            return
+        init = root / "__init__.py"
+        if not init.is_file():
+            self.fail(f"missing {init}")
         body = ast.parse(init.read_text(encoding="utf-8")).body
         names = next(
             ast.literal_eval(n.value)
